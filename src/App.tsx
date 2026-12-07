@@ -8,20 +8,19 @@ import {
   addEdge,
   useNodesState,
   useEdgesState,
-  Connection,
-  Edge,
-  Node,
+  type Connection,
+  type Edge,
+  type Node,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 
 // ==========================================
 // 1. 실시간 엔진 공유 상태 (60fps 고성능 처리용)
-// React 렌더링 루프와 분리하여 프레임 드랍 방지
 // ==========================================
 const engineState = {
   lfoValue: 0.5,
   lfoFreq: 2.0,
-  isConnectedToShader: true, // 초기 연결 상태
+  isConnectedToShader: true,
   isConnectedToOut: true,
 };
 
@@ -42,11 +41,9 @@ function LfoChopNode() {
 
     const tick = (now: number) => {
       const elapsed = (now - startTime) / 1000;
-      // 0.0 ~ 1.0 사이의 사인파 계산
       const val = (Math.sin(elapsed * engineState.lfoFreq * Math.PI * 2) + 1) * 0.5;
       engineState.lfoValue = val;
 
-      // DOM 직접 조작으로 게이지 바 업데이트 (성능 최적화)
       if (barRef.current) {
         barRef.current.style.width = `${val * 100}%`;
       }
@@ -69,22 +66,20 @@ function LfoChopNode() {
           step="0.1"
           value={freq}
           onChange={(e) => setFreq(parseFloat(e.target.value))}
-          className="nodrag" // 슬라이더 조작 시 노드 드래그 방지
+          className="nodrag"
           style={{ width: '100%' }}
         />
-        {/* 실시간 파형 게이지 */}
         <div style={{ width: '100%', height: '8px', background: '#333', marginTop: '8px', borderRadius: '4px', overflow: 'hidden' }}>
           <div ref={barRef} style={{ height: '100%', background: '#ff9800', width: '50%' }} />
         </div>
       </div>
-      {/* 출력 핸들 (CHOP 데이터) */}
       <Handle type="source" position={Position.Right} id="chop-out" style={handleStyle('#ff9800')} />
     </div>
   );
 }
 
 // ==========================================
-// 3. WebGL 셰이더 캔버스 컴포넌트 (재사용)
+// 3. WebGL 셰이더 캔버스 컴포넌트
 // ==========================================
 function ShaderCanvas({ width, height, isActive }: { width: number; height: number; isActive: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -95,13 +90,11 @@ function ShaderCanvas({ width, height, isActive }: { width: number; height: numb
     const gl = canvas.getContext('webgl2');
     if (!gl) return;
 
-    // Vertex Shader
     const vsSource = `#version 300 es
       in vec4 a_position;
       void main() { gl_Position = a_position; }
     `;
 
-    // Fragment Shader (TouchDesigner의 GLSL TOP 역할)
     const fsSource = `#version 300 es
       precision highp float;
       uniform vec2 u_resolution;
@@ -117,7 +110,6 @@ function ShaderCanvas({ width, height, isActive }: { width: number; height: numb
         }
         vec2 uv = (gl_FragCoord.xy * 2.0 - u_resolution) / min(u_resolution.x, u_resolution.y);
         
-        // LFO 값(u_mod)에 따라 왜곡 및 크기 변조
         float angle = atan(uv.y, uv.x);
         float ripple = sin(angle * 6.0 + u_time * 3.0) * 0.1 * u_mod;
         float d = length(uv) + ripple;
@@ -164,7 +156,6 @@ function ShaderCanvas({ width, height, isActive }: { width: number; height: numb
 
       gl.uniform2f(resLoc, canvas.width, canvas.height);
       gl.uniform1f(timeLoc, (now - startTime) / 1000);
-      // 연결되어 있으면 LFO 값 적용, 끊어져 있으면 기본값 0.2 고정
       gl.uniform1f(modLoc, engineState.isConnectedToShader ? engineState.lfoValue : 0.2);
       gl.uniform1f(activeLoc, isActive ? 1.0 : 0.0);
 
@@ -185,13 +176,11 @@ function ShaderCanvas({ width, height, isActive }: { width: number; height: numb
 function ShaderTopNode() {
   return (
     <div style={nodeStyle('#9c27b0')}>
-      {/* 입력 핸들 (CHOP 데이터 수신) */}
       <Handle type="target" position={Position.Left} id="chop-in" style={handleStyle('#ff9800')} />
       <div style={headerStyle('#9c27b0')}>Neon Ring (GLSL TOP)</div>
       <div style={{ padding: '8px' }}>
         <ShaderCanvas width={160} height={120} isActive={true} />
       </div>
-      {/* 출력 핸들 (TOP 텍스처 송신) */}
       <Handle type="source" position={Position.Right} id="top-out" style={handleStyle('#9c27b0')} />
     </div>
   );
@@ -203,7 +192,6 @@ function ShaderTopNode() {
 function OutTopNode({ data }: { data: { connected: boolean } }) {
   return (
     <div style={nodeStyle('#00bcd4')}>
-      {/* 입력 핸들 (TOP 텍스처 수신) */}
       <Handle type="target" position={Position.Left} id="top-in" style={handleStyle('#9c27b0')} />
       <div style={headerStyle('#00bcd4')}>Out (TOP)</div>
       <div style={{ padding: '8px' }}>
@@ -237,7 +225,6 @@ export default function App() {
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
 
-  // 선(Edge) 연결 상태가 바뀔 때마다 실시간 엔진 상태 동기화
   useEffect(() => {
     const hasLfoToShader = edges.some((e) => e.source === '1' && e.target === '2');
     const hasShaderToOut = edges.some((e) => e.source === '2' && e.target === '3');
@@ -273,7 +260,6 @@ export default function App() {
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
         nodeTypes={nodeTypes}
-        colorMode="dark"
         fitView
       >
         <Background color="#222" gap={20} />
